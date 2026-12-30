@@ -1574,6 +1574,7 @@ def validate_wifi_spec(spec: dict, snap: dict | None = None) -> dict:
         "metric": extras["metric"],
         "keepPassword": keep_password,
         "autoconnect": bool(spec.get("autoconnect", True)),
+        "activate": bool(spec.get("activate", True)),
         "existing": existing,
         "uuid": first(existing_props.get("connection.uuid")),
     }
@@ -1618,6 +1619,24 @@ def apply_profile_routes(profile_name: str, routes: list[str]) -> tuple[bool, st
         if code != 0:
             return False, f"Route {route}: {err}"
     return True, ""
+
+
+def restore_wifi_profile_after_failure(
+    profile_name: str,
+    previous_profile: dict | None,
+    previous_active: str,
+    iface: str,
+) -> None:
+    """Best-effort restore of an existing Wi-Fi profile after a failed apply."""
+    if not previous_profile:
+        return
+    restore_wifi_profile_settings(profile_name, previous_profile)
+    if previous_active == profile_name:
+        code, _, _ = nm("device", "reapply", iface, timeout=30)
+        if code != 0:
+            nm("connection", "up", profile_name, timeout=45)
+    elif previous_active:
+        nm("connection", "up", previous_active, timeout=45)
 
 
 def apply_wifi(spec: dict) -> dict:
@@ -1682,12 +1701,16 @@ def apply_wifi(spec: dict) -> dict:
     if not ok:
         if created:
             nm("connection", "delete", profile_name, timeout=20)
+        else:
+            restore_wifi_profile_after_failure(profile_name, previous_profile, previous_active, iface)
         return {**result, "ok": False, "errors": [err or "Could not write the Wi-Fi profile."], "applied": False}
 
     routes_ok, routes_err = apply_profile_routes(profile_name, derived.get("routes", []))
     if not routes_ok:
         if created:
             nm("connection", "delete", profile_name, timeout=20)
+        else:
+            restore_wifi_profile_after_failure(profile_name, previous_profile, previous_active, iface)
         return {**result, "ok": False, "errors": [routes_err], "applied": False}
 
     if security != "wpa-eap":
@@ -1713,35 +1736,41 @@ def apply_wifi(spec: dict) -> dict:
         if edit_failed:
             if created:
                 nm("connection", "delete", profile_name, timeout=20)
+            else:
+                restore_wifi_profile_after_failure(profile_name, previous_profile, previous_active, iface)
             detail = edit_err or next(
                 (line.strip() for line in edit_out.splitlines() if line.strip().startswith("Error:")), ""
             )
             return {**result, "ok": False, "errors": [detail or "Could not save the Wi-Fi password."], "applied": False}
 
-    up_code, _, up_err = nm("connection", "up", profile_name, timeout=45)
-    if up_code != 0:
-        if created:
-            nm("connection", "delete", profile_name, timeout=20)
-            message = up_err or "Could not activate the Wi-Fi connection."
-        else:
-            message = "Saved the profile, but could not activate it: " + (up_err or "connection failed")
-        if re.search(r"Secrets were required|Passwords or encryption keys are required|not provided", up_err, re.I):
-            message = f"Could not connect to '{ssid}': wrong password or incompatible security settings."
-        elif re.search(r"not authorized|not permitted|permission", up_err, re.I):
-            message = (
-                "NetworkManager refused the change (not authorized). "
-                "Add your user to the wheel group or run the tool with sudo."
-            )
-        return {**result, "ok": False, "errors": [message], "applied": False}
+    activated = bool(derived.get("activate", True))
+    if activated:
+        up_code, _, up_err = nm("connection", "up", profile_name, timeout=45)
+        if up_code != 0:
+            if created:
+                nm("connection", "delete", profile_name, timeout=20)
+                message = up_err or "Could not activate the Wi-Fi connection."
+            else:
+                restore_wifi_profile_after_failure(profile_name, previous_profile, previous_active, iface)
+                message = "Could not activate the profile; previous settings restored: " + (up_err or "connection failed")
+            if re.search(r"Secrets were required|Passwords or encryption keys are required|not provided", up_err, re.I):
+                message = f"Could not connect to '{ssid}': wrong password or incompatible security settings."
+            elif re.search(r"not authorized|not permitted|permission", up_err, re.I):
+                message = (
+                    "NetworkManager refused the change (not authorized). "
+                    "Add your user to the wheel group or run the tool with sudo."
+                )
+            return {**result, "ok": False, "errors": [message], "applied": False}
 
-    nm(
-        "connection", "modify", profile_name,
-        "connection.autoconnect", "yes" if derived["autoconnect"] else "no",
-        timeout=20,
-    )
+        nm(
+            "connection", "modify", profile_name,
+            "connection.autoconnect", "yes" if derived["autoconnect"] else "no",
+            timeout=20,
+        )
     return {
         "ok": True,
         "applied": True,
+        "activated": activated,
         "errors": [],
         "warnings": result["warnings"],
         "notes": result["notes"],
@@ -1819,11 +1848,13 @@ def apply_wifi_ip(spec: dict) -> dict:
         return {**result, "ok": False, "errors": [err or "Could not update the Wi-Fi IPv4 settings."], "applied": False}
     routes_ok, routes_err = apply_profile_routes(connection, derived.get("routes", []))
     if not routes_ok:
+        restore_wifi_profile_after_failure(connection, previous_profile, connection, iface)
         return {**result, "ok": False, "errors": [routes_err], "applied": False}
     code, _, reapply_err = nm("device", "reapply", iface, timeout=30)
     if code != 0:
         code, _, up_err = nm("connection", "up", connection, timeout=45)
         if code != 0:
+            restore_wifi_profile_after_failure(connection, previous_profile, connection, iface)
             detail = up_err or reapply_err or "Could not reactivate the Wi-Fi connection."
             if re.search(r"not authorized|not permitted|permission", detail, re.I):
                 detail = (
@@ -2539,7 +2570,7 @@ def capture_profile(name: str) -> dict | None:
     return props
 
 
-def save_last(iface: str, profile_name: str, created: bool, snap: dict, spec: dict) -> None:
+def save_last(iface: str, profile_name: str, created: bool, snap: dict, spec: dict) -> dict:
     device = next((item for item in snap.get("interfaces", []) if item["name"] == iface), None)
     uuid = ""
     previous_meta = None
@@ -2562,6 +2593,29 @@ def save_last(iface: str, profile_name: str, created: bool, snap: dict, spec: di
         "spec": spec,
     }
     write_private(LAST_FILE, json.dumps(state, indent=2))
+    return state
+
+
+def restore_ethernet_profile_after_failure(state: dict, profile_name: str, created: bool) -> None:
+    """Best-effort restore of an Ethernet profile after a failed apply."""
+    if created:
+        nm("connection", "delete", profile_name, timeout=20)
+        return
+    previous = state.get("previousProfile") or {}
+    if previous:
+        settings = [
+            (key, previous[key][0])
+            for key in SETTING_FIELDS
+            if key != "ipv4.routes" and key in previous and previous[key]
+        ]
+        if settings:
+            set_settings(profile_name, settings)
+        nm("connection", "modify", profile_name, "ipv4.routes", "", timeout=20)
+        for route in previous.get("ipv4.routes", []):
+            nm("connection", "modify", profile_name, "+ipv4.routes", route, timeout=20)
+    previous_active = state.get("previousActive")
+    if previous_active:
+        nm("connection", "up", previous_active, timeout=45)
 
 
 def emit_step(index: int, step: dict, status: str, detail: str | None = None, progress: bool = False) -> None:
@@ -2607,7 +2661,7 @@ def apply_spec(spec: dict, progress: bool = False) -> dict:
     # 0. rollback point -------------------------------------------------------
     step(0, plan[0], "running")
     try:
-        save_last(iface, profile_name, not existing, snap, spec)
+        rollback_state = save_last(iface, profile_name, not existing, snap, spec)
         step(0, plan[0], "ok", "Saved to " + str(LAST_FILE))
     except OSError as exc:
         step(0, plan[0], "error", str(exc))
@@ -2661,17 +2715,20 @@ def apply_spec(spec: dict, progress: bool = False) -> dict:
 
     ok, err = set_settings(profile_name, settings)
     if not ok:
+        restore_ethernet_profile_after_failure(rollback_state, profile_name, not existing)
         step(1, plan[1], "error", err)
         return {**result, "ok": False, "errors": [err or "Could not write the profile."], "steps": ordered_steps()}
 
     # routes are a list property: clear, then append one at a time
     code, _, err = nm("connection", "modify", profile_name, "ipv4.routes", "", timeout=20)
     if code != 0:
+        restore_ethernet_profile_after_failure(rollback_state, profile_name, not existing)
         step(1, plan[1], "error", err)
         return {**result, "ok": False, "errors": [err], "steps": ordered_steps()}
     for route in derived["routes"]:
         code, _, err = nm("connection", "modify", profile_name, "+ipv4.routes", route, timeout=20)
         if code != 0:
+            restore_ethernet_profile_after_failure(rollback_state, profile_name, not existing)
             step(1, plan[1], "error", err)
             return {**result, "ok": False, "errors": [f"Route {route}: {err}"], "steps": ordered_steps()}
     code, uuid_out, _ = nm("-g", "connection.uuid", "connection", "show", profile_name)
@@ -2731,6 +2788,7 @@ def apply_spec(spec: dict, progress: bool = False) -> dict:
                 pending = True
                 step(activate_index, activate_plan or plan[-2], "warn", "Cable unplugged; profile will activate when the link comes up")
             elif re.search(r"not authorized|not permitted|permission", err, re.I):
+                restore_ethernet_profile_after_failure(rollback_state, profile_name, not existing)
                 step(activate_index, activate_plan or plan[-2], "error", err)
                 return {
                     **result,
@@ -2742,6 +2800,7 @@ def apply_spec(spec: dict, progress: bool = False) -> dict:
                     "steps": ordered_steps(),
                 }
             else:
+                restore_ethernet_profile_after_failure(rollback_state, profile_name, not existing)
                 step(activate_index, activate_plan or plan[-2], "error", err)
                 return {**result, "ok": False, "errors": [err or "Activation failed."], "steps": ordered_steps()}
         else:
@@ -3329,8 +3388,10 @@ def main(argv: list[str] | None = None) -> int:
     p_wifi.add_argument("--keep-password", dest="keep_password", action="store_true",
                         help="Update an existing profile without replacing its saved password")
     p_wifi.add_argument("--no-autoconnect", dest="autoconnect", action="store_false")
+    p_wifi.add_argument("--no-activate", dest="activate", action="store_false",
+                        help="Save the profile settings without activating it")
     p_wifi.add_argument("--dry-run", dest="dry_run", action="store_true")
-    p_wifi.set_defaults(autoconnect=True, system_ca_certs=True)
+    p_wifi.set_defaults(autoconnect=True, system_ca_certs=True, activate=True)
 
     p_wifi_ip = sub.add_parser("wifi-ip", help="Edit IPv4 (DHCP/static) on the active Wi-Fi connection")
     p_wifi_ip.add_argument("--iface", default="", help="Wi-Fi interface (default: connected/first)")

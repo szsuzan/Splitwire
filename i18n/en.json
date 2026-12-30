@@ -184,7 +184,7 @@
   "wifi.connect": "Connect",
   "wifi.connecting": "Connecting…",
   "wifi.refresh": "Scan Wi-Fi",
-  "wifi.hintStatic": "Saved on the Wi-Fi profile; leave gateway empty for an isolated link.",
+  "wifi.hintStatic": "Stored on this Wi-Fi profile; leave gateway empty for an isolated link.",
   "wifi.sec.eap": "WPA2/WPA3 Enterprise (802.1X)",
   "wifi.eap": "EAP method",
   "wifi.eap.peap": "PEAP",
@@ -212,8 +212,11 @@
   "hint.autoconnect": "Reconnect this Ethernet profile when the cable is plugged in.",
   "wifi.autoconnect": "Connect automatically",
   "wifi.hintAutoconnect": "Join this network automatically when it is in range.",
-  "wifi.form.settingsTagline": "Update saved settings and reconnect",
+  "wifi.form.settingsTagline": "Update saved settings or reconnect",
   "wifi.hintSsid": "Choose a network from the list or type its SSID.",
-  "wifi.saveAndConnect": "Save & connect",
-  "wifi.notice.pending": "%1 saved · connects when the network is available"
+  "wifi.notice.pending": "%1 saved · connects when the network is available",
+  "wifi.save": "Save",
+  "wifi.saving": "Saving…",
+  "wifi.notice.saved": "Saved settings for %1",
+  "wifi.notice.disconnected": "Wi-Fi disconnected"
 }

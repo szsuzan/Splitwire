@@ -474,6 +474,15 @@ reset_log
 OUT="$("$BIN" wifi-revert)"
 assert_json "wifi autoconnect test profile reverted" "d['ok'] and d['reverted'] is True"
 
+reset_log
+OUT="$(printf 'hidden-pass\n' | "$BIN" wifi-apply --iface wlp0s20f3 --ssid save-only-office \
+  --security wpa-psk --password-stdin --hidden --mode dhcp --name save-only --no-activate)"
+assert_json "wifi apply --no-activate saves without connecting" "d['ok'] and d['applied'] is True and d['activated'] is False"
+assert_log "wifi --no-activate does not bring the profile up" "not any(call[:3] == ['connection', 'up', 'splitwire/save-only'] for call in lines)"
+reset_log
+OUT="$("$BIN" wifi-revert)"
+assert_json "wifi save-only test profile reverted" "d['ok'] and d['reverted'] is True"
+
 : > "$TMP/ca.pem"
 : > "$TMP/client.pem"
 : > "$TMP/key.pem"
@@ -516,6 +525,14 @@ OUT="$(printf 'correcthorse\n' | "$BIN" wifi-apply --ssid badpass --security wpa
 unset FAKE_UP_ERROR
 assert_json "maps a wrong wifi password to a clear error" "not d['ok'] and 'wrong password' in d['errors'][0].lower()"
 assert_log "a failed new wifi profile is removed" "any(call[:2] == ['connection', 'delete'] for call in lines)"
+
+reset_log
+export FAKE_UP_ERROR="Error: Connection activation failed: Secrets were required, but not provided"
+OUT="$(printf 'wrongpass123\n' | "$BIN" wifi-apply --profile ew_wl_5 --ssid ew_wl_5 \
+  --security wpa-psk --password-stdin --mode dhcp || true)"
+unset FAKE_UP_ERROR
+assert_json "failed edit of existing wifi profile reports an error" "not d['ok']"
+assert_log "failed edit restores previous wifi profile settings" "any(call[:3] == ['connection', 'modify', 'ew_wl_5'] and 'connection.autoconnect-priority' in call and call[call.index('connection.autoconnect-priority') + 1] == '0' for call in lines)"
 
 OUT="$("$BIN" wifi-ip --dry-run --iface wlp0s20f3 --mode static --address 192.168.1.50/24 \
   --gateway 192.168.1.254 --dns 1.1.1.1)"

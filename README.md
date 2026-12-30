@@ -220,8 +220,9 @@ The Wi-Fi page has these parts:
   profiles), with one-click **Switch**, click-to-edit, and confirm-to-**Delete**
   (including active profiles).
 - **More Splitwire Wi-Fi controls** — Internal routes, DNS domain/all-lookups,
-  do-not-claim-default toggle, profile label/autoconnect, keep saved password
-  when editing, and **Restore previous Wi-Fi action** for apply/IPv4/disconnect.
+  do-not-claim-default toggle, profile label/connect-automatically, keep saved
+  password when editing, separate **Save** (settings only) and **Connect**
+  actions, and **Restore previous Wi-Fi action** for apply/IPv4/disconnect.
 - **Active routing footer** — default path, active routes and DNS stay in sync
   with the live snapshot; the DNS row shows IPv4 by default with an IPv6 toggle.
 

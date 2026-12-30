@@ -131,6 +131,7 @@ Panel {
   property string wifiGateway: ""
   property string wifiDns: ""
   property bool wifiBusy: false
+  property bool wifiSavingOnly: false
   property bool wifiFormOpen: false
   property bool wifiAdvOpen: false
   property bool wifiIpBusy: false
@@ -999,9 +1000,18 @@ Panel {
     runWifiCommand("down", "", [helperPath, "down", "--iface", wifiIface])
   }
 
+  function saveWifi() {
+    submitWifi(false)
+  }
+
   function connectWifi() {
+    submitWifi(true)
+  }
+
+  function submitWifi(shouldActivate) {
     if (!wifiCanConnect) return
     wifiBusy = true
+    wifiSavingOnly = !shouldActivate
     wifiNotice = ""
     wifiNoticeError = false
     var args = [
@@ -1039,6 +1049,7 @@ Panel {
     if (wifiRoutes.trim() !== "") args.push("--routes", wifiRoutes.trim())
     if (wifiNoDefault) args.push("--never-default")
     if (!wifiAutoconnect) args.push("--no-autoconnect")
+    if (!shouldActivate) args.push("--no-activate")
     var input = ""
     if (wifiSecurity === "wpa-eap") {
       if (wifiEap !== "tls") {
@@ -1064,7 +1075,10 @@ Panel {
     var started = wifiApplyHelper.start(args, input)
     wifiPassword = ""
     wifiPrivateKeyPassword = ""
-    if (!started) wifiBusy = false
+    if (!started) {
+      wifiBusy = false
+      wifiSavingOnly = false
+    }
   }
 
   function markEdited() {
@@ -1418,10 +1432,15 @@ Panel {
     id: wifiApplyHelper
     onFinished: function(exitCode, stdout, stderr) {
       root.wifiBusy = false
+      var saveOnly = root.wifiSavingOnly
+      root.wifiSavingOnly = false
       var payload = root.lastJson(stdout)
       if (payload && payload.ok) {
         var ssid = payload.derived && payload.derived.ssid ? payload.derived.ssid : root.wifiSsid
-        root.wifiNotice = strings.t("wifi.notice.connected").arg(ssid)
+        var savedName = payload.profile ? root.shortName(String(payload.profile)) : ssid
+        root.wifiNotice = (saveOnly || payload.activated === false)
+          ? strings.t("wifi.notice.saved").arg(savedName)
+          : strings.t("wifi.notice.connected").arg(ssid)
         root.wifiNoticeError = false
         root.wifiFormOpen = false
         root.wifiAdvOpen = false
@@ -1455,7 +1474,11 @@ Panel {
             ? strings.t("wifi.notice.pending").arg(root.shortName(name))
             : strings.t("notice.switched").arg(root.shortName(name))
         }
-        else if (action === "connect") root.wifiNotice = strings.t("wifi.notice.connected").arg(name)
+        else if (action === "connect") {
+          root.wifiNotice = payload.pending
+            ? strings.t("wifi.notice.pending").arg(name)
+            : strings.t("wifi.notice.connected").arg(name)
+        }
         else if (action === "delete") {
           root.wifiNotice = strings.t("notice.deleted").arg(root.shortName(name))
           root.wifiFormOpen = false
@@ -1464,7 +1487,7 @@ Panel {
           root.clearWifiSecret()
           root.flick.contentY = 0
         }
-        else root.wifiNotice = strings.t("notice.disconnected")
+        else root.wifiNotice = strings.t("wifi.notice.disconnected")
         root.wifiNoticeError = false
         root.wifiAdvOpen = false
         root.wifiConfirmDown = false
@@ -3213,20 +3236,34 @@ Panel {
               }
             }
 
-            Button {
+            RowLayout {
               Layout.fillWidth: true
-              text: root.wifiBusy
-                ? strings.t("wifi.connecting")
-                : ((root.wifiEditingProfile !== "" || root.wifiLoadedSavedName !== "") ? strings.t("wifi.saveAndConnect") : strings.t("wifi.connect"))
-              iconText: root.wifiBusy ? "\u{F0772}" : "\u{F05A9}"
-              iconSpinning: root.wifiBusy
-              selected: root.wifiCanConnect
-              bordered: true
-              enabled: root.wifiCanConnect
-              opacity: enabled ? 1 : 0.45
-              foreground: Commons.Color.popups.text
-              accent: Commons.Color.accent
-              onClicked: root.connectWifi()
+              spacing: Style.spacing.sm
+
+              Button {
+                Layout.fillWidth: true
+                text: root.wifiBusy && root.wifiSavingOnly ? strings.t("wifi.saving") : strings.t("wifi.save")
+                bordered: true
+                enabled: root.wifiCanConnect
+                opacity: enabled ? 1 : 0.45
+                foreground: Commons.Color.popups.text
+                accent: Commons.Color.accent
+                onClicked: root.saveWifi()
+              }
+
+              Button {
+                Layout.fillWidth: true
+                text: root.wifiBusy && !root.wifiSavingOnly ? strings.t("wifi.connecting") : strings.t("wifi.connect")
+                iconText: root.wifiBusy && !root.wifiSavingOnly ? "\u{F0772}" : "\u{F05A9}"
+                iconSpinning: root.wifiBusy && !root.wifiSavingOnly
+                selected: root.wifiCanConnect
+                bordered: true
+                enabled: root.wifiCanConnect
+                opacity: enabled ? 1 : 0.45
+                foreground: Commons.Color.popups.text
+                accent: Commons.Color.accent
+                onClicked: root.connectWifi()
+              }
             }
 
             Text {
