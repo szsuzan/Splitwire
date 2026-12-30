@@ -155,6 +155,7 @@ Panel {
   property bool wifiFlowDnsAll: false
   property bool wifiFlowBusy: false
   property bool wifiFlowDirty: false
+  property bool wifiFlowOpen: false
   property string wifiFlowNotice: ""
   property bool wifiFlowNoticeError: false
   property bool wifiShowSaved: false
@@ -549,6 +550,7 @@ Panel {
       wifiIpNotice = ""
       clearWifiSecret()
       wifiFlowDirty = false
+      wifiFlowOpen = false
       wifiFlowNotice = ""
       showDnsIpv6 = false
       showEthernetIpv6 = false
@@ -1868,6 +1870,131 @@ Panel {
           }
         }
 
+        Button {
+          Layout.fillWidth: true
+          visible: root.phase === "idle"
+          text: root.wifiFlowOpen ? strings.t("wifi.advancedHide") : strings.t("action.advanced")
+          iconText: "\u{F062E}"
+          selected: root.wifiFlowOpen
+          bordered: true
+          foreground: Commons.Color.popups.text
+          accent: Commons.Color.accent
+          onClicked: root.wifiFlowOpen = !root.wifiFlowOpen
+        }
+
+        ColumnLayout {
+          Layout.fillWidth: true
+          spacing: Style.spacing.sm
+          visible: root.phase === "idle" && root.wifiFlowOpen
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.spacing.sm
+
+            PanelSectionHeader {
+              Layout.fillWidth: true
+              text: strings.t("wifi.flow.section")
+              foreground: Commons.Color.popups.text
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              text: root.wifiConnected && root.wifiSelectedDevice
+                ? (root.wifiSelectedDevice.ssid || root.wifiSelectedDevice.connection || root.wifiSelectedDevice.name)
+                : strings.t("wifi.notConnected")
+              color: root.wifiConnected ? Commons.Color.accent : Commons.Color.muted
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              elide: Text.ElideRight
+              Layout.maximumWidth: Style.space(140)
+            }
+          }
+
+          Text {
+            Layout.fillWidth: true
+            visible: !root.wifiConnected
+            textFormat: Text.PlainText
+            text: strings.t("wifi.flow.notConnected")
+            color: Commons.Color.muted
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+            wrapMode: Text.Wrap
+          }
+
+          ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Style.spacing.sm
+            visible: root.wifiConnected
+
+            Field {
+              Layout.fillWidth: true
+              label: strings.t("label.routes")
+              placeholder: strings.t("placeholder.routes")
+              value: root.wifiFlowRoutes
+              hint: strings.t("wifi.hintFlowRoutes")
+              foreground: Commons.Color.popups.text
+              onEdited: {
+                root.wifiFlowRoutes = text
+                root.wifiFlowDirty = true
+                root.wifiFlowNotice = ""
+              }
+            }
+
+            Toggle {
+              Layout.fillWidth: true
+              label: strings.t("wifi.flow.noDefault")
+              description: strings.t("wifi.hintFlowNoDefault")
+              Layout.preferredHeight: Style.space(56)
+              checked: root.wifiFlowNoDefault
+              foreground: Commons.Color.popups.text
+              accent: Commons.Color.accent
+              onClicked: {
+                root.wifiFlowNoDefault = !root.wifiFlowNoDefault
+                root.wifiFlowDirty = true
+                root.wifiFlowNotice = ""
+              }
+            }
+
+            Toggle {
+              Layout.fillWidth: true
+              label: strings.t("toggle.dnsAll")
+              description: strings.t("wifi.hintFlowDnsAll")
+              Layout.preferredHeight: Style.space(56)
+              checked: root.wifiFlowDnsAll
+              foreground: Commons.Color.popups.text
+              accent: Commons.Color.accent
+              onClicked: {
+                root.wifiFlowDnsAll = !root.wifiFlowDnsAll
+                root.wifiFlowDirty = true
+                root.wifiFlowNotice = ""
+              }
+            }
+
+            Button {
+              Layout.fillWidth: true
+              text: root.wifiFlowBusy ? strings.t("wifi.saving") : strings.t("wifi.flow.save")
+              iconText: root.wifiFlowBusy ? "\u{F0772}" : "\u{F012C}"
+              iconSpinning: root.wifiFlowBusy
+              bordered: true
+              enabled: !root.wifiFlowBusy
+              foreground: Commons.Color.popups.text
+              accent: Commons.Color.accent
+              onClicked: root.saveWifiFlow()
+            }
+
+            Text {
+              Layout.fillWidth: true
+              visible: root.wifiFlowNotice !== ""
+              textFormat: Text.PlainText
+              text: root.wifiFlowNotice
+              color: root.wifiFlowNoticeError ? Commons.Color.urgent : Commons.Color.accent
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+              wrapMode: Text.Wrap
+            }
+          }
+        }
+
         Rectangle {
           Layout.fillWidth: true
           visible: root.internetFallbackActive
@@ -2737,123 +2864,6 @@ Panel {
                   root.close()
                 }
               }
-            }
-          }
-        }
-
-        // -------------------------------------------------------- wifi flow
-
-        ColumnLayout {
-          Layout.fillWidth: true
-          spacing: Style.spacing.sm
-          visible: root.phase === "idle"
-
-          PanelSeparator { Layout.fillWidth: true; foreground: Commons.Color.popups.text }
-
-          RowLayout {
-            Layout.fillWidth: true
-            spacing: Style.spacing.sm
-
-            PanelSectionHeader {
-              Layout.fillWidth: true
-              text: strings.t("wifi.flow.section")
-              foreground: Commons.Color.popups.text
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              text: root.wifiConnected && root.wifiSelectedDevice
-                ? (root.wifiSelectedDevice.ssid || root.wifiSelectedDevice.connection || root.wifiSelectedDevice.name)
-                : strings.t("wifi.notConnected")
-              color: root.wifiConnected ? Commons.Color.accent : Commons.Color.muted
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-              elide: Text.ElideRight
-              Layout.maximumWidth: Style.space(140)
-            }
-          }
-
-          Text {
-            Layout.fillWidth: true
-            visible: !root.wifiConnected
-            textFormat: Text.PlainText
-            text: strings.t("wifi.flow.notConnected")
-            color: Commons.Color.muted
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
-            wrapMode: Text.Wrap
-          }
-
-          ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Style.spacing.sm
-            visible: root.wifiConnected
-
-            Field {
-              Layout.fillWidth: true
-              label: strings.t("label.routes")
-              placeholder: strings.t("placeholder.routes")
-              value: root.wifiFlowRoutes
-              hint: strings.t("wifi.hintFlowRoutes")
-              foreground: Commons.Color.popups.text
-              onEdited: {
-                root.wifiFlowRoutes = text
-                root.wifiFlowDirty = true
-                root.wifiFlowNotice = ""
-              }
-            }
-
-            Toggle {
-              Layout.fillWidth: true
-              label: strings.t("wifi.flow.noDefault")
-              description: strings.t("wifi.hintFlowNoDefault")
-              Layout.preferredHeight: Style.space(56)
-              checked: root.wifiFlowNoDefault
-              foreground: Commons.Color.popups.text
-              accent: Commons.Color.accent
-              onClicked: {
-                root.wifiFlowNoDefault = !root.wifiFlowNoDefault
-                root.wifiFlowDirty = true
-                root.wifiFlowNotice = ""
-              }
-            }
-
-            Toggle {
-              Layout.fillWidth: true
-              label: strings.t("toggle.dnsAll")
-              description: strings.t("wifi.hintFlowDnsAll")
-              Layout.preferredHeight: Style.space(56)
-              checked: root.wifiFlowDnsAll
-              foreground: Commons.Color.popups.text
-              accent: Commons.Color.accent
-              onClicked: {
-                root.wifiFlowDnsAll = !root.wifiFlowDnsAll
-                root.wifiFlowDirty = true
-                root.wifiFlowNotice = ""
-              }
-            }
-
-            Button {
-              Layout.fillWidth: true
-              text: root.wifiFlowBusy ? strings.t("wifi.saving") : strings.t("wifi.flow.save")
-              iconText: root.wifiFlowBusy ? "\u{F0772}" : "\u{F012C}"
-              iconSpinning: root.wifiFlowBusy
-              bordered: true
-              enabled: !root.wifiFlowBusy
-              foreground: Commons.Color.popups.text
-              accent: Commons.Color.accent
-              onClicked: root.saveWifiFlow()
-            }
-
-            Text {
-              Layout.fillWidth: true
-              visible: root.wifiFlowNotice !== ""
-              textFormat: Text.PlainText
-              text: root.wifiFlowNotice
-              color: root.wifiFlowNoticeError ? Commons.Color.urgent : Commons.Color.accent
-              font.family: Style.font.family
-              font.pixelSize: Style.font.bodySmall
-              wrapMode: Text.Wrap
             }
           }
         }

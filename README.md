@@ -33,12 +33,13 @@ To update later, from the same checkout:
 
 ## Main panel layout
 
-Top to bottom, the Ethernet page shows: header, **WI-FI** launcher card,
-fallback banner, saved profiles, **MODE** cards, **ETHERNET** interface selector
-(with IPv4/IPv6 address toggle), then the Ethernet Address/Gateway/Priority/
-Internal/DNS/Profile form, Apply/Restore actions, the **WI-FI ROUTING** flow
-section, and the **ACTIVE ROUTING** footer. The footer DNS row shows IPv4 by
-default with an IPv6 toggle.
+Top to bottom, the Ethernet page shows: header, **WI-FI** launcher card with an
+**Advanced** button underneath that expands the **WI-FI ROUTING** controls
+(Internal routes, Do not claim default route, DNS all-lookups), fallback banner,
+saved profiles, **MODE** cards, **ETHERNET** interface selector (with IPv4/IPv6
+address toggle), then the Ethernet Address/Gateway/Priority/Internal/DNS/Profile
+form, Apply/Restore actions, and the **ACTIVE ROUTING** footer. The footer DNS
+row shows IPv4 by default with an IPv6 toggle.
 
 ## The four modes
 
@@ -223,9 +224,10 @@ The Wi-Fi page has these parts:
 - **More standard Wi-Fi controls** — profile label/connect-automatically, keep
   saved password when editing, separate **Save** (settings only) and **Connect**
   actions, and **Restore previous Wi-Fi action** for apply/IPv4/disconnect.
-- **Wi-Fi routing on the main panel** — the **WI-FI ROUTING** section edits the
-  active Wi-Fi link's Internal routes, **Do not claim default route** policy,
-  and DNS all-lookups policy, with its own Save action and rollback.
+- **Wi-Fi routing on the main panel** — the **Advanced** button below the
+  WI-FI card expands **WI-FI ROUTING** for the active Wi-Fi link: Internal
+  routes, **Do not claim default route** policy, and DNS all-lookups policy,
+  with its own Save action and rollback.
 - **Standard saved settings** — SSID, hidden flag, security/enterprise credentials,
   IPv4 method/address/gateway, DNS servers, search domain and connect-automatically.
   Flow policy is kept separate on the main panel.
