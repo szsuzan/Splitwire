@@ -465,6 +465,15 @@ assert_json "wifi revert removes a newly created profile" "d['ok'] and d['revert
 assert_log "wifi revert deletes the created profile" "any(call[:3] == ['connection', 'delete', 'splitwire/hidden-lab'] for call in lines)"
 assert_log "wifi revert reactivates previous wifi" "any(call[:3] == ['connection', 'up', 'ew_wl_5'] for call in lines)"
 
+reset_log
+OUT="$(printf 'hidden-pass\n' | "$BIN" wifi-apply --iface wlp0s20f3 --ssid noauto-office \
+  --security wpa-psk --password-stdin --hidden --mode dhcp --name noauto --no-autoconnect)"
+assert_json "wifi apply can disable autoconnect" "d['ok'] and d['applied'] is True and d['derived']['autoconnect'] is False"
+assert_log "wifi apply writes autoconnect off on the profile" "any(call[:3] == ['connection', 'modify', 'splitwire/noauto'] and 'connection.autoconnect' in call and call[call.index('connection.autoconnect') + 1] == 'no' for call in lines)"
+reset_log
+OUT="$("$BIN" wifi-revert)"
+assert_json "wifi autoconnect test profile reverted" "d['ok'] and d['reverted'] is True"
+
 : > "$TMP/ca.pem"
 : > "$TMP/client.pem"
 : > "$TMP/key.pem"

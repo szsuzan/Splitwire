@@ -1450,7 +1450,11 @@ Panel {
       wifiCommandHelper.profileName = ""
       var payload = root.lastJson(stdout)
       if (payload && payload.ok) {
-        if (action === "switch") root.wifiNotice = strings.t("notice.switched").arg(root.shortName(name))
+        if (action === "switch") {
+          root.wifiNotice = payload.pending
+            ? strings.t("wifi.notice.pending").arg(root.shortName(name))
+            : strings.t("notice.switched").arg(root.shortName(name))
+        }
         else if (action === "connect") root.wifiNotice = strings.t("wifi.notice.connected").arg(name)
         else if (action === "delete") {
           root.wifiNotice = strings.t("notice.deleted").arg(root.shortName(name))
@@ -2430,7 +2434,8 @@ Panel {
             Toggle {
               Layout.fillWidth: true
               label: strings.t("toggle.autoconnect")
-              Layout.preferredHeight: Style.space(44)
+              description: strings.t("hint.autoconnect")
+              Layout.preferredHeight: Style.space(56)
               checked: root.autoconnect
               foreground: Commons.Color.popups.text
               accent: Commons.Color.accent
@@ -2887,7 +2892,9 @@ Panel {
 
               Text {
                 textFormat: Text.PlainText
-                text: root.wifiFormOpen ? strings.t("wifi.form.tagline") : strings.t("wifi.pageTagline")
+                text: root.wifiFormOpen
+                  ? (root.wifiLoadedSavedName !== "" ? strings.t("wifi.form.settingsTagline") : strings.t("wifi.form.tagline"))
+                  : strings.t("wifi.pageTagline")
                 color: Commons.Color.muted
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
@@ -2922,7 +2929,7 @@ Panel {
               label: strings.t("wifi.ssid")
               placeholder: strings.t("wifi.placeholder.ssid")
               value: root.wifiSsid
-              hint: root.wifiHidden ? strings.t("wifi.hiddenFieldHint") : strings.t("wifi.hintPick")
+              hint: root.wifiHidden ? strings.t("wifi.hiddenFieldHint") : strings.t("wifi.hintSsid")
               foreground: Commons.Color.popups.text
               onEdited: {
                 root.wifiSsid = text
@@ -3194,8 +3201,9 @@ Panel {
 
             Toggle {
               Layout.fillWidth: true
-              label: strings.t("toggle.autoconnect")
-              Layout.preferredHeight: Style.space(44)
+              label: strings.t("wifi.autoconnect")
+              description: strings.t("wifi.hintAutoconnect")
+              Layout.preferredHeight: Style.space(56)
               checked: root.wifiAutoconnect
               foreground: Commons.Color.popups.text
               accent: Commons.Color.accent
@@ -3207,7 +3215,9 @@ Panel {
 
             Button {
               Layout.fillWidth: true
-              text: root.wifiBusy ? strings.t("wifi.connecting") : strings.t("wifi.connect")
+              text: root.wifiBusy
+                ? strings.t("wifi.connecting")
+                : ((root.wifiEditingProfile !== "" || root.wifiLoadedSavedName !== "") ? strings.t("wifi.saveAndConnect") : strings.t("wifi.connect"))
               iconText: root.wifiBusy ? "\u{F0772}" : "\u{F05A9}"
               iconSpinning: root.wifiBusy
               selected: root.wifiCanConnect

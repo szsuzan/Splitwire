@@ -120,7 +120,7 @@
   "wifi.showInRangeSaved": "In range only",
   "wifi.noSavedInRange": "No saved Wi-Fi networks in range",
   "wifi.dhcpShort": "DHCP",
-  "wifi.manual": "manual",
+  "wifi.manual": "auto-connect off",
   "wifi.hiddenNetwork": "Hidden network",
   "wifi.hiddenHint": "No SSID broadcast · BSSID %1",
   "wifi.scanError": "Wi-Fi scan failed: %1",
@@ -208,5 +208,12 @@
   "wifi.privateKeyPassword": "Key password",
   "wifi.placeholder.privateKeyPassword": "Optional key passphrase",
   "wifi.placeholder.eapPassword": "802.1X password",
-  "wifi.hintEap": "Enterprise sign-in uses identity and password; TLS uses client certificate and key."
+  "wifi.hintEap": "Enterprise sign-in uses identity and password; TLS uses client certificate and key.",
+  "hint.autoconnect": "Reconnect this Ethernet profile when the cable is plugged in.",
+  "wifi.autoconnect": "Connect automatically",
+  "wifi.hintAutoconnect": "Join this network automatically when it is in range.",
+  "wifi.form.settingsTagline": "Update saved settings and reconnect",
+  "wifi.hintSsid": "Choose a network from the list or type its SSID.",
+  "wifi.saveAndConnect": "Save & connect",
+  "wifi.notice.pending": "%1 saved · connects when the network is available"
 }

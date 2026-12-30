@@ -1653,7 +1653,7 @@ def apply_wifi(spec: dict) -> dict:
             uuid = uuid_out.strip()
 
     settings: list[tuple[str, str]] = [
-        ("connection.autoconnect", "no"),
+        ("connection.autoconnect", "yes" if derived["autoconnect"] else "no"),
         ("connection.autoconnect-priority", "50"),
         ("connection.interface-name", iface),
         ("802-11-wireless.ssid", ssid),
