@@ -15,9 +15,6 @@ ColumnLayout {
   property string gateway: ""
   property string dns: ""
   property string dnsSearch: ""
-  property string routes: ""
-  property bool dnsAll: false
-  property bool noDefault: false
   property bool addressInvalid: false
   property string subnetHint: ""
 
@@ -26,9 +23,6 @@ ColumnLayout {
   signal gatewayEdited(string text)
   signal dnsEdited(string text)
   signal dnsSearchEdited(string text)
-  signal routesEdited(string text)
-  signal dnsAllToggled(bool value)
-  signal noDefaultToggled(bool value)
 
   spacing: Style.spacing.sm
 
@@ -101,43 +95,12 @@ ColumnLayout {
 
   Field {
     Layout.fillWidth: true
-    visible: root.dns.trim() !== "" && !root.dnsAll
+    visible: root.dns.trim() !== ""
     label: root.strings ? root.strings.t("label.search") : ""
     placeholder: root.strings ? root.strings.t("placeholder.search") : ""
     value: root.dnsSearch
     foreground: Commons.Color.popups.text
     onEdited: root.dnsSearchEdited(text)
-  }
-
-  Toggle {
-    Layout.fillWidth: true
-    visible: root.dns.trim() !== ""
-    label: root.strings ? root.strings.t("toggle.dnsAll") : ""
-    Layout.preferredHeight: Style.space(44)
-    checked: root.dnsAll
-    foreground: Commons.Color.popups.text
-    accent: Commons.Color.accent
-    onClicked: root.dnsAllToggled(!root.dnsAll)
-  }
-
-  Field {
-    Layout.fillWidth: true
-    label: root.strings ? root.strings.t("label.routes") : ""
-    placeholder: root.strings ? root.strings.t("placeholder.routes") : ""
-    value: root.routes
-    hint: root.strings ? root.strings.t("wifi.hintRoutes") : ""
-    foreground: Commons.Color.popups.text
-    onEdited: root.routesEdited(text)
-  }
-
-  Toggle {
-    Layout.fillWidth: true
-    label: root.strings ? root.strings.t("wifi.toggle.noDefault") : ""
-    Layout.preferredHeight: Style.space(44)
-    checked: root.noDefault
-    foreground: Commons.Color.popups.text
-    accent: Commons.Color.accent
-    onClicked: root.noDefaultToggled(!root.noDefault)
   }
 
   Text {

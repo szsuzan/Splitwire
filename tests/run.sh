@@ -538,6 +538,19 @@ OUT="$("$BIN" wifi-ip --dry-run --iface wlp0s20f3 --mode static --address 192.16
   --gateway 192.168.1.254 --dns 1.1.1.1)"
 assert_json "wifi ip dry run targets the active connection" "d['ok'] and d['derived']['connection'] == 'ew_wl_5' and d['derived']['address'] == '192.168.1.50/24' and d['applied'] is False"
 
+OUT="$("$BIN" wifi-flow --dry-run --iface wlp0s20f3 --routes '10.99.0.0/24' --never-default --dns-all)"
+assert_json "wifi flow dry run resolves the wifi gateway" "d['ok'] and d['dryRun'] is True and d['derived']['routes'] == ['10.99.0.0/24 192.168.1.254'] and d['derived']['neverDefault'] is True and d['derived']['dnsAll'] is True"
+
+reset_log
+OUT="$("$BIN" wifi-flow --iface wlp0s20f3 --routes '10.99.0.0/24' --never-default --dns-all)"
+assert_json "wifi flow apply succeeds" "d['ok'] and d['applied'] is True and d['profile'] == 'ew_wl_5'"
+assert_log "wifi flow writes routes" "any(call[:3] == ['connection', 'modify', 'ew_wl_5'] and '+ipv4.routes' in call for call in lines)"
+assert_log "wifi flow writes never-default and DNS policy" "any(call[:3] == ['connection', 'modify', 'ew_wl_5'] and 'ipv4.never-default' in call and call[call.index('ipv4.never-default') + 1] == 'yes' and 'ipv4.dns-search' in call and call[call.index('ipv4.dns-search') + 1] == '~.' and call[call.index('ipv4.dns-priority') + 1] == '-10' for call in lines)"
+assert_log "wifi flow reapplies the interface" "any(call[:3] == ['device', 'reapply', 'wlp0s20f3'] for call in lines)"
+reset_log
+OUT="$("$BIN" wifi-revert)"
+assert_json "wifi flow revert succeeds" "d['ok'] and d['reverted'] is True and d.get('wifiAction') == 'wifi-flow'"
+
 reset_log
 OUT="$("$BIN" wifi-ip --iface wlp0s20f3 --mode static --address 192.168.1.50/24 \
   --gateway 192.168.1.254 --dns 1.1.1.1)"

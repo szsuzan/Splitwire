@@ -218,5 +218,13 @@
   "wifi.save": "Save",
   "wifi.saving": "Saving…",
   "wifi.notice.saved": "Saved settings for %1",
-  "wifi.notice.disconnected": "Wi-Fi disconnected"
+  "wifi.notice.disconnected": "Wi-Fi disconnected",
+  "wifi.flow.section": "WI-FI ROUTING",
+  "wifi.flow.noDefault": "Do not claim default route",
+  "wifi.flow.save": "Save Wi-Fi routing",
+  "wifi.flow.notConnected": "Connect to Wi-Fi to configure its routes, default-route behavior and DNS policy.",
+  "wifi.hintFlowNoDefault": "Wi-Fi never installs 0.0.0.0/0; Ethernet or another link stays the default path.",
+  "wifi.hintFlowRoutes": "Optional subnets behind the Wi-Fi gateway (CIDR, optional next hop; uses the Wi-Fi gateway by default).",
+  "wifi.hintFlowDnsAll": "Send all DNS lookups through this Wi-Fi profile's DNS servers.",
+  "wifi.notice.flowSaved": "Wi-Fi routing saved"
 }

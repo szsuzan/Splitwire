@@ -150,6 +150,13 @@ Panel {
   property string wifiDnsSearch: ""
   property bool wifiDnsAll: false
   property bool wifiNoDefault: false
+  property string wifiFlowRoutes: ""
+  property bool wifiFlowNoDefault: false
+  property bool wifiFlowDnsAll: false
+  property bool wifiFlowBusy: false
+  property bool wifiFlowDirty: false
+  property string wifiFlowNotice: ""
+  property bool wifiFlowNoticeError: false
   property bool wifiShowSaved: false
   property string wifiEditingProfile: ""
   property string wifiLoadedSavedName: ""
@@ -541,6 +548,8 @@ Panel {
       wifiNotice = ""
       wifiIpNotice = ""
       clearWifiSecret()
+      wifiFlowDirty = false
+      wifiFlowNotice = ""
       showDnsIpv6 = false
       showEthernetIpv6 = false
       showWifiInfoIpv6 = false
@@ -821,6 +830,21 @@ Panel {
     wifiPrivateKey = ""
   }
 
+  function syncMainWifiFlow(force) {
+    if (wifiFlowDirty && force !== true) return
+    var device = root.wifiSelectedDevice
+    if (!device || !device.connected) {
+      wifiFlowRoutes = ""
+      wifiFlowNoDefault = false
+      wifiFlowDnsAll = false
+      return
+    }
+    wifiFlowRoutes = (device.routes || []).join(", ")
+    wifiFlowNoDefault = device.neverDefault === true
+    wifiFlowDnsAll = device.dnsAll === true
+    wifiFlowDirty = false
+  }
+
   function pickWifiNetwork(network) {
     if (!network) return
     wifiNotice = ""
@@ -950,6 +974,18 @@ Panel {
     if (wifiNoDefault) args.push("--never-default")
     var started = wifiIpHelper.start(args)
     if (!started) wifiIpBusy = false
+  }
+
+  function saveWifiFlow() {
+    if (!wifiConnected || wifiFlowBusy) return
+    wifiFlowBusy = true
+    wifiFlowNotice = ""
+    wifiFlowNoticeError = false
+    var args = [helperPath, "wifi-flow", "--iface", wifiIface]
+    if (wifiFlowRoutes.trim() !== "") args.push("--routes", wifiFlowRoutes.trim())
+    if (wifiFlowDnsAll) args.push("--dns-all")
+    if (wifiFlowNoDefault) args.push("--never-default")
+    if (!wifiFlowHelper.start(args)) wifiFlowBusy = false
   }
 
   function runWifiCommand(action, name, command) {
@@ -1400,6 +1436,7 @@ Panel {
       } else {
         root.wifi = payload
         root.wifiError = payload.errors && payload.errors.length > 0 ? String(payload.errors[0]) : ""
+        root.syncMainWifiFlow(false)
         var list = payload.devices || []
         var exists = false
         for (var i = 0; i < list.length; i++) {
@@ -1518,6 +1555,26 @@ Panel {
           ? String(payload.errors[0])
           : (stderr || strings.t("notice.failed"))
         root.wifiIpNoticeError = true
+      }
+    }
+  }
+
+  Helper {
+    id: wifiFlowHelper
+    onFinished: function(exitCode, stdout, stderr) {
+      root.wifiFlowBusy = false
+      var payload = root.lastJson(stdout)
+      if (payload && payload.ok) {
+        root.wifiFlowNotice = strings.t("wifi.notice.flowSaved")
+        root.wifiFlowNoticeError = false
+        root.wifiFlowDirty = false
+        root.refreshWifi()
+        root.refresh(true)
+      } else {
+        root.wifiFlowNotice = payload && payload.errors && payload.errors.length > 0
+          ? String(payload.errors[0])
+          : (stderr || strings.t("notice.failed"))
+        root.wifiFlowNoticeError = true
       }
     }
   }
@@ -2684,6 +2741,123 @@ Panel {
           }
         }
 
+        // -------------------------------------------------------- wifi flow
+
+        ColumnLayout {
+          Layout.fillWidth: true
+          spacing: Style.spacing.sm
+          visible: root.phase === "idle"
+
+          PanelSeparator { Layout.fillWidth: true; foreground: Commons.Color.popups.text }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.spacing.sm
+
+            PanelSectionHeader {
+              Layout.fillWidth: true
+              text: strings.t("wifi.flow.section")
+              foreground: Commons.Color.popups.text
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              text: root.wifiConnected && root.wifiSelectedDevice
+                ? (root.wifiSelectedDevice.ssid || root.wifiSelectedDevice.connection || root.wifiSelectedDevice.name)
+                : strings.t("wifi.notConnected")
+              color: root.wifiConnected ? Commons.Color.accent : Commons.Color.muted
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              elide: Text.ElideRight
+              Layout.maximumWidth: Style.space(140)
+            }
+          }
+
+          Text {
+            Layout.fillWidth: true
+            visible: !root.wifiConnected
+            textFormat: Text.PlainText
+            text: strings.t("wifi.flow.notConnected")
+            color: Commons.Color.muted
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+            wrapMode: Text.Wrap
+          }
+
+          ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Style.spacing.sm
+            visible: root.wifiConnected
+
+            Field {
+              Layout.fillWidth: true
+              label: strings.t("label.routes")
+              placeholder: strings.t("placeholder.routes")
+              value: root.wifiFlowRoutes
+              hint: strings.t("wifi.hintFlowRoutes")
+              foreground: Commons.Color.popups.text
+              onEdited: {
+                root.wifiFlowRoutes = text
+                root.wifiFlowDirty = true
+                root.wifiFlowNotice = ""
+              }
+            }
+
+            Toggle {
+              Layout.fillWidth: true
+              label: strings.t("wifi.flow.noDefault")
+              description: strings.t("wifi.hintFlowNoDefault")
+              Layout.preferredHeight: Style.space(56)
+              checked: root.wifiFlowNoDefault
+              foreground: Commons.Color.popups.text
+              accent: Commons.Color.accent
+              onClicked: {
+                root.wifiFlowNoDefault = !root.wifiFlowNoDefault
+                root.wifiFlowDirty = true
+                root.wifiFlowNotice = ""
+              }
+            }
+
+            Toggle {
+              Layout.fillWidth: true
+              label: strings.t("toggle.dnsAll")
+              description: strings.t("wifi.hintFlowDnsAll")
+              Layout.preferredHeight: Style.space(56)
+              checked: root.wifiFlowDnsAll
+              foreground: Commons.Color.popups.text
+              accent: Commons.Color.accent
+              onClicked: {
+                root.wifiFlowDnsAll = !root.wifiFlowDnsAll
+                root.wifiFlowDirty = true
+                root.wifiFlowNotice = ""
+              }
+            }
+
+            Button {
+              Layout.fillWidth: true
+              text: root.wifiFlowBusy ? strings.t("wifi.saving") : strings.t("wifi.flow.save")
+              iconText: root.wifiFlowBusy ? "\u{F0772}" : "\u{F012C}"
+              iconSpinning: root.wifiFlowBusy
+              bordered: true
+              enabled: !root.wifiFlowBusy
+              foreground: Commons.Color.popups.text
+              accent: Commons.Color.accent
+              onClicked: root.saveWifiFlow()
+            }
+
+            Text {
+              Layout.fillWidth: true
+              visible: root.wifiFlowNotice !== ""
+              textFormat: Text.PlainText
+              text: root.wifiFlowNotice
+              color: root.wifiFlowNoticeError ? Commons.Color.urgent : Commons.Color.accent
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+              wrapMode: Text.Wrap
+            }
+          }
+        }
+
         // --------------------------------------------------------- routing
 
         PanelSeparator { Layout.fillWidth: true; foreground: Commons.Color.popups.text }
@@ -3180,9 +3354,6 @@ Panel {
               gateway: root.wifiGateway
               dns: root.wifiDns
               dnsSearch: root.wifiDnsSearch
-              routes: root.wifiRoutes
-              dnsAll: root.wifiDnsAll
-              noDefault: root.wifiNoDefault
               addressInvalid: !root.wifiParsedAddress.ok
               subnetHint: root.wifiSubnetHint
               onStaticToggled: function(value) { root.wifiStatic = value }
@@ -3190,9 +3361,6 @@ Panel {
               onGatewayEdited: function(text) { root.wifiGateway = text; root.wifiNotice = "" }
               onDnsEdited: function(text) { root.wifiDns = text; root.wifiNotice = "" }
               onDnsSearchEdited: function(text) { root.wifiDnsSearch = text; root.wifiNotice = "" }
-              onRoutesEdited: function(text) { root.wifiRoutes = text; root.wifiNotice = "" }
-              onDnsAllToggled: function(value) { root.wifiDnsAll = value; root.wifiNotice = "" }
-              onNoDefaultToggled: function(value) { root.wifiNoDefault = value; root.wifiNotice = "" }
             }
 
             Text {
@@ -3537,9 +3705,6 @@ Panel {
                 gateway: root.wifiGateway
                 dns: root.wifiDns
                 dnsSearch: root.wifiDnsSearch
-                routes: root.wifiRoutes
-                dnsAll: root.wifiDnsAll
-                noDefault: root.wifiNoDefault
                 addressInvalid: !root.wifiParsedAddress.ok
                 subnetHint: root.wifiSubnetHint
                 onStaticToggled: function(value) { root.wifiStatic = value }
@@ -3547,9 +3712,6 @@ Panel {
                 onGatewayEdited: function(text) { root.wifiGateway = text; root.wifiIpNotice = "" }
                 onDnsEdited: function(text) { root.wifiDns = text; root.wifiIpNotice = "" }
                 onDnsSearchEdited: function(text) { root.wifiDnsSearch = text; root.wifiIpNotice = "" }
-                onRoutesEdited: function(text) { root.wifiRoutes = text; root.wifiIpNotice = "" }
-                onDnsAllToggled: function(value) { root.wifiDnsAll = value; root.wifiIpNotice = "" }
-                onNoDefaultToggled: function(value) { root.wifiNoDefault = value; root.wifiIpNotice = "" }
               }
 
               Button {

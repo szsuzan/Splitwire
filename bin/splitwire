@@ -966,7 +966,7 @@ def cmd_wifi_revert(args) -> int:
             return fail(err or f"Could not restore {profile_name}.")
         steps.append({"title": "Restore " + profile_name, "status": "ok"})
     previous_active = state.get("previousActive") or ""
-    if action == "wifi-ip" and profile_name:
+    if action in ("wifi-ip", "wifi-flow") and profile_name:
         code, _, _ = nm("device", "reapply", iface, timeout=30)
         if code != 0:
             nm("connection", "up", profile_name, timeout=45)
@@ -1777,6 +1777,126 @@ def apply_wifi(spec: dict) -> dict:
         "derived": derived,
         "profile": profile_name,
         "uuid": uuid,
+    }
+
+
+def wifi_gateway_for(iface: str, connection: str) -> str:
+    gateway = first(nm_show("device", iface, ["IP4.GATEWAY"]).get("IP4.GATEWAY", []))
+    if gateway:
+        return gateway
+    gateway = first(nm_show("connection", connection, ["ipv4.gateway"]).get("ipv4.gateway", []))
+    if gateway:
+        return gateway
+    for row in routes():
+        if row.get("dev") == iface and row.get("dst") == "default" and row.get("gateway"):
+            return row["gateway"]
+    return ""
+
+
+def wifi_flow_target(iface: str) -> tuple[dict | None, str, str]:
+    devices = wifi_device_list()
+    if not devices:
+        return None, "", "No Wi-Fi interface was found on this machine."
+    if iface:
+        device = next((item for item in devices if item["name"] == iface), None)
+        if device is None:
+            return None, "", f"{iface} is not a Wi-Fi interface managed by NetworkManager."
+    else:
+        device = next((item for item in devices if item["connected"]), devices[0])
+    if not device["connected"] or not device["connection"]:
+        return device, "", "No Wi-Fi network is connected on this interface; connect first to edit its routing."
+    return device, device["connection"], ""
+
+
+def validate_wifi_flow(spec: dict) -> dict:
+    errors: list[str] = []
+    warnings: list[str] = []
+    notes: list[str] = []
+    iface = (spec.get("iface") or "").strip()
+    device, connection, error = wifi_flow_target(iface)
+    if error:
+        errors.append(error)
+    if device is not None:
+        iface = device["name"]
+    if not connection:
+        return {
+            "ok": False,
+            "errors": errors,
+            "warnings": warnings,
+            "notes": notes,
+            "derived": {"iface": iface, "connection": connection},
+        }
+    gateway = wifi_gateway_for(iface, connection)
+    extras = validate_wifi_extras(spec, gateway, "")
+    errors.extend(extras["errors"])
+    warnings.extend(extras["warnings"])
+    notes.extend(extras["notes"])
+    props = nm_show("connection", connection, ["ipv4.dns"])
+    dns = [item.strip() for item in first(props.get("ipv4.dns"), "").split(",") if item.strip()]
+    if extras["dnsAll"] and not dns:
+        errors.append("Set DNS servers for this Wi-Fi profile before forcing all lookups through it.")
+    return {
+        "ok": not errors,
+        "errors": errors,
+        "warnings": warnings,
+        "notes": notes,
+        "derived": {
+            "iface": iface,
+            "connection": connection,
+            "gateway": gateway,
+            "routes": extras["routes"],
+            "dnsAll": extras["dnsAll"],
+            "neverDefault": extras["neverDefault"],
+        },
+    }
+
+
+def apply_wifi_flow(spec: dict) -> dict:
+    result = validate_wifi_flow(spec)
+    if not result["ok"]:
+        return {**result, "applied": False}
+    derived = result["derived"]
+    iface = derived["iface"]
+    connection = derived["connection"]
+    previous_profile = capture_wifi_profile(connection) or {}
+    save_wifi_last("wifi-flow", iface, connection, False, previous_profile, connection, iface)
+    routes_ok, routes_err = apply_profile_routes(connection, derived.get("routes", []))
+    if not routes_ok:
+        restore_wifi_profile_after_failure(connection, previous_profile, connection, iface)
+        return {**result, "ok": False, "errors": [routes_err], "applied": False}
+
+    current_search = [
+        item.strip()
+        for item in first(previous_profile.get("ipv4.dns-search"), "").split(",")
+        if item.strip() and item.strip() != "~."
+    ]
+    if derived["dnsAll"]:
+        current_search.append("~.")
+    settings = [
+        ("ipv4.never-default", "yes" if derived["neverDefault"] else "no"),
+        ("ipv4.dns-search", ",".join(current_search)),
+        ("ipv4.dns-priority", "-10" if derived["dnsAll"] else "0"),
+        ("ipv6.dns-priority", "-10" if derived["dnsAll"] else "0"),
+    ]
+    ok, err = set_settings(connection, settings)
+    if not ok:
+        restore_wifi_profile_after_failure(connection, previous_profile, connection, iface)
+        return {**result, "ok": False, "errors": [err or "Could not update the Wi-Fi routing settings."], "applied": False}
+    code, _, reapply_err = nm("device", "reapply", iface, timeout=30)
+    if code != 0:
+        code, _, up_err = nm("connection", "up", connection, timeout=45)
+        if code != 0:
+            restore_wifi_profile_after_failure(connection, previous_profile, connection, iface)
+            detail = up_err or reapply_err or "Could not reactivate the Wi-Fi connection."
+            return {**result, "ok": False, "errors": [detail], "applied": False}
+    return {
+        "ok": True,
+        "applied": True,
+        "errors": [],
+        "warnings": result["warnings"],
+        "notes": result["notes"],
+        "derived": derived,
+        "profile": connection,
     }
 
 
@@ -3407,6 +3527,13 @@ def main(argv: list[str] | None = None) -> int:
     p_wifi_ip.add_argument("--metric", default=None, help="IPv4 route metric")
     p_wifi_ip.add_argument("--dry-run", dest="dry_run", action="store_true")
 
+    p_wifi_flow = sub.add_parser("wifi-flow", help="Edit routes, DNS policy and default-route flag on the active Wi-Fi connection")
+    p_wifi_flow.add_argument("--iface", default="", help="Wi-Fi interface (default: connected/first)")
+    p_wifi_flow.add_argument("--routes", default="", help="Comma separated CIDRs, optionally 'CIDR next-hop'")
+    p_wifi_flow.add_argument("--dns-all", dest="dns_all", action="store_true", help="Use this profile's DNS for all lookups")
+    p_wifi_flow.add_argument("--never-default", dest="never_default", action="store_true", help="Do not claim the default route on Wi-Fi")
+    p_wifi_flow.add_argument("--dry-run", dest="dry_run", action="store_true")
+
     p_wifi_revert = sub.add_parser("wifi-revert", help="Undo the last Wi-Fi apply, IPv4 edit or disconnect")
     p_wifi_connect = sub.add_parser("wifi-connect", help="Connect an existing saved Wi-Fi profile without retyping its password")
     p_wifi_connect.add_argument("--name", required=True)
@@ -3519,6 +3646,20 @@ def main(argv: list[str] | None = None) -> int:
                 out(result)
                 return 0 if result["ok"] else 2
             result = apply_wifi_ip(spec)
+            out(result)
+            return 0 if result.get("ok") else 2
+
+        if args.command == "wifi-flow":
+            spec = vars(args).copy()
+            spec.pop("command", None)
+            dry_run = spec.pop("dry_run", False)
+            if dry_run:
+                result = validate_wifi_flow(spec)
+                result["dryRun"] = True
+                result["applied"] = False
+                out(result)
+                return 0 if result["ok"] else 2
+            result = apply_wifi_flow(spec)
             out(result)
             return 0 if result.get("ok") else 2
 
